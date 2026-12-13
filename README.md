@@ -33,4 +33,4 @@ Google OAuth apps left in Testing can issue refresh tokens that expire after sev
 ## Costs and reliability
 The source code uses open-source tools and standard GitHub-hosted runners are free for public repositories under GitHub's current policy. A local language-model download and CPU compilation can still take substantial time. This workflow has not yet been proven to complete reliably three times daily. Do not assume a guaranteed 2–3 finished videos each day until repeated runs succeed.
 
-Qwen2.5-1.5B-Instruct-GGUF is Apache-2.0 licensed. The selected Piper en_US-sam voice model is listed as MIT by its model repository. Recheck model and voice licences before monetizing. The stories are synthetic fiction, not reports of real events.
+Qwen2.5-7B-Instruct-GGUF is Apache-2.0 licensed. The selected Piper en_US-sam voice model is listed as MIT by its model repository. Recheck model and voice licences before monetizing. The stories are synthetic fiction, not reports of real events.
