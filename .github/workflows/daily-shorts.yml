@@ -41,7 +41,7 @@ jobs:
           path: |
             ~/.cache/huggingface
             .cache/voice
-          key: models-v2-${{ runner.os }}
+          key: models-qwen7b-${{ runner.os }}
       - name: Install system tools
         run: |
           sudo apt-get update
