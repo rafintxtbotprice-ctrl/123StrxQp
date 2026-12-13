@@ -46,31 +46,91 @@ sexual content, real-world accusations, crime instructions, or claims that ficti
 Build tension with concrete clues and escalation; end with a clever, satisfying twist that reinterprets
 an earlier detail. No dream twist, no unresolved cliffhanger. Return valid JSON only."""
 
+FALLBACK_STORIES = [
+    {
+        "title": "The Elevator's Fourteenth Floor",
+        "story": "At 2:13 a.m., Mara heard her office elevator stop on a floor the building did not have. The doors opened onto a narrow corridor, warm with dust and the smell of rain. At the far end stood a desk lamp, exactly like the one missing from her apartment. She stepped out. Her phone rang. The caller ID showed her own number, and a tired voice whispered, “Don't take the lamp.” Behind her, the elevator doors began to close. Mara grabbed the lamp anyway. Its shade flickered, revealing a small label underneath: PROPERTY OF FLOOR 14. The elevator had no button for fourteen. When she reached home, the lamp was already glowing beside her front door. A note beneath it read: “You left it here last night.”"
+    },
+    {
+        "title": "The Tape From Tomorrow",
+        "story": "Jonah was paid to archive recordings from a radio station that had been silent for twenty years. One tape contained tomorrow's weather report, read in his own voice. He laughed until the forecast mentioned the exact storm outside his window. Then the recording continued: “At 11:08, Jonah will hear three knocks.” The clock showed 11:07. He unplugged the studio door buzzer and waited. Three knocks sounded from inside the locked recording booth. Jonah opened it and found a fresh tape spinning on the deck. Its label said TODAY. He pressed play. His own voice calmly described a man entering the booth, finding the tape, and pressing play. The last line was different: “This time, he remembers to leave the microphone on.”"
+    },
+    {
+        "title": "Room 316",
+        "story": "Every night, the hotel's old clock stopped at 3:16. Nia mentioned it to the manager, who said the clock had been broken since the hotel opened. That evening, she photographed it to prove the hands never moved. In the picture, the clock showed 3:17—and the hallway behind her was full of guests. The corridor was empty when she turned around. She zoomed in. Every guest had their face turned toward her room, number 316. Nia called reception. The manager went quiet, then asked what room she was in. “Three sixteen,” she said. He whispered, “That's impossible. We sealed that room after the last guest checked out.” A knock came from inside her wardrobe. The clock outside ticked once. It was 3:16 again."
+    },
+    {
+        "title": "The Passenger Who Wasn't There",
+        "story": "The night train's announcement named a passenger who had not boarded: “Elias Vale, please return to carriage six.” Sam checked the empty carriage list. No Elias Vale. At the next station, a folded ticket slid beneath his seat. It was dated twenty years earlier, with Sam's full name printed on it. He asked the conductor, who stared at the ticket and quietly locked the doors. “You were supposed to get off here,” she said. Sam looked through the window. On the platform stood a younger version of himself, holding the same ticket. The train began moving. The announcement returned, but this time it said, “Elias Vale has been found.” Sam turned the ticket over. On the back, someone had written: “Don't let him board.”"
+    },
+    {
+        "title": "Camera One",
+        "story": "The museum's security monitor showed a visitor standing behind the night guard, although the gallery was empty. Luis checked every camera. The same visitor appeared in each room, always facing the lens. He called his supervisor, but the phone only played a recorded message: “Please remain where you are.” The visitor on screen raised one hand. Luis raised his own by mistake. The figure lowered its hand, then pointed toward the monitor's reflection. Luis finally noticed the glass behind him: the visitor was standing in the real room, not on the screen. He spun around. Nothing. On the monitor, the figure was gone. A new alert appeared: CAMERA 1 — OPERATOR MISSING. Luis looked at the empty chair in the reflection. Someone was sitting in it now."
+    },
+    {
+        "title": "The Library's Last Page",
+        "story": "A library book returned itself every morning, even though nobody borrowed it. Its pages were blank except for one sentence that changed daily. On Tuesday, it read: “Mina will choose the window seat.” Mina, the librarian, ignored it and sat at the desk. The next line appeared: “She always checks the door at noon.” At noon, the front door opened, but nobody entered. The book's final page slowly filled with a description of the library from above, including Mina's exact position. She shut it and placed it in the locked archive. The next morning, the book was back on her desk. This time the sentence read: “Mina finally looked up.” Above her, the ceiling tile was moving."
+    }
+]
+
 def generate_story() -> dict:
     run_id = os.environ.get("GITHUB_RUN_ID", datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S"))
     seed = int(re.sub(r"\D", "", run_id)[-8:] or "0")
     premise = PREMISES[seed % len(PREMISES)]
     model_path = hf_hub_download(repo_id=MODEL_REPO, filename=MODEL_FILE)
     llm = Llama(model_path=model_path, n_ctx=4096, n_threads=2, verbose=False)
-    prompt = f"""Write one original 45-60 second Short, using only this inspiration: {premise}
-Return JSON with title, story, description, tags.
-The story must be 115-140 words, first sentence is an immediate hook, one memorable character,
-a clear setting, escalating evidence, and a complete twist ending. Make it distinctive and believable.
-Avoid cliches, filler, repetition, and "what would you do?" endings. Title 3-7 words.
-description is one sentence; tags is an array of 5-8 relevant short tags."""
-    response = llm.create_chat_completion(
-        messages=[{"role":"system","content":SYSTEM},{"role":"user","content":prompt}],
-        response_format={"type":"json_object"}, temperature=0.85, top_p=0.9, max_tokens=520)
-    data = json.loads(response["choices"][0]["message"]["content"])
-    title = str(data.get("title","")).strip()
-    story = re.sub(r"\s+", " ", str(data.get("story",""))).strip()
-    words = re.findall(r"[\w’'-]+", story)
-    if not title or len(title) > 70 or not 105 <= len(words) <= 150 or len(set(w.lower() for w in words)) < 50:
-        raise RuntimeError(f"Story quality gate failed ({len(words)} words); refusing to render or publish.")
-    data.update(title=title, story=story, seed=premise, created_utc=datetime.now(timezone.utc).isoformat())
-    data["description"] = str(data.get("description","A fictional psychological horror mystery.")).strip()
-    data["tags"] = [str(x).strip()[:30] for x in data.get("tags",[]) if str(x).strip()][:8]
-    return data
+    base_prompt = f"""Write one original 45-60 second fictional psychological-horror Short inspired by this idea: {premise}
+The story itself MUST be 115-135 words. Count the words before returning.
+First sentence: immediate, specific hook. Include one named character, a clear setting,
+two escalating clues, and a clever twist ending that pays off an earlier detail.
+Use natural spoken English, concrete details, varied sentence lengths, no filler or cliches.
+No dream twist, no unresolved cliffhanger, no gore, no self-harm, no instructions for wrongdoing.
+Return JSON only with exactly these keys: title, story, description, tags.
+"title" must be 3-7 words; "story" is 115-135 words; "description" is one sentence;
+"tags" is an array of 5-8 short strings."""
+    errors = []
+    for attempt in range(2):
+        prompt = base_prompt if attempt == 0 else (
+            base_prompt + "\nIMPORTANT: Your previous attempt was too short. Do not summarize. "
+            "Write a complete 8-10 sentence story of about 125 words. Every sentence must advance the plot."
+        )
+        response = llm.create_chat_completion(
+            messages=[
+                {"role":"system","content":SYSTEM},
+                {"role":"user","content":prompt}
+            ],
+            response_format={"type":"json_object"},
+            temperature=0.85 if attempt == 0 else 0.95,
+            top_p=0.9,
+            max_tokens=950,
+            repeat_penalty=1.12
+        )
+        try:
+            data = json.loads(response["choices"][0]["message"]["content"])
+            title = str(data.get("title","")).strip()
+            story = re.sub(r"\s+", " ", str(data.get("story",""))).strip()
+            words = re.findall(r"[\w’'-]+", story)
+            if title and len(title) <= 70 and 105 <= len(words) <= 150 and len(set(w.lower() for w in words)) >= 50:
+                data.update(title=title, story=story, seed=premise, created_utc=datetime.now(timezone.utc).isoformat())
+                data["description"] = str(data.get("description","A fictional psychological horror mystery.")).strip()
+                data["tags"] = [str(x).strip()[:30] for x in data.get("tags",[]) if str(x).strip()][:8]
+                print(f"Story model passed quality gate on attempt {attempt+1} ({len(words)} words).", flush=True)
+                return data
+            errors.append(f"attempt {attempt+1}: {len(words)} words")
+        except (KeyError, TypeError, json.JSONDecodeError) as exc:
+            errors.append(f"attempt {attempt+1}: invalid JSON ({type(exc).__name__})")
+    fallback = FALLBACK_STORIES[seed % len(FALLBACK_STORIES)].copy()
+    fallback.update(
+        description="A fictional psychological horror mystery with an unexpected final reveal.",
+        tags=["horror stories","mystery stories","psychological horror","short fiction","shorts"],
+        seed="Original fallback story; selected because the local model failed its length/format check.",
+        created_utc=datetime.now(timezone.utc).isoformat()
+    )
+    words = re.findall(r"[\w’'-]+", fallback["story"])
+    if not 105 <= len(words) <= 150:
+        raise RuntimeError(f"Fallback story failed quality gate ({len(words)} words).")
+    print(f"Model output failed twice ({'; '.join(errors)}); using vetted original fallback story.", flush=True)
+    return fallback
 
 def voice_files() -> Path:
     model = VOICE_DIR / "en_US-sam-medium.onnx"
