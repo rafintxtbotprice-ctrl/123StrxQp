@@ -1,0 +1,8 @@
+# Generated media and model files
+output/
+cache/
+*.mp4
+*.wav
+*.onnx
+*.gguf
+*.token
