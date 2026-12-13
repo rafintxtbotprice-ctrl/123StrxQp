@@ -48,7 +48,7 @@ an earlier detail. No dream twist, no unresolved cliffhanger. Return valid JSON 
 
 def generate_story() -> dict:
     run_id = os.environ.get("GITHUB_RUN_ID", datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S"))
-    seed = int(re.sub(r"\\D", "", run_id)[-8:] or "0")
+    seed = int(re.sub(r"\D", "", run_id)[-8:] or "0")
     premise = PREMISES[seed % len(PREMISES)]
     model_path = hf_hub_download(repo_id=MODEL_REPO, filename=MODEL_FILE)
     llm = Llama(model_path=model_path, n_ctx=4096, n_threads=2, verbose=False)
@@ -63,8 +63,8 @@ description is one sentence; tags is an array of 5-8 relevant short tags."""
         response_format={"type":"json_object"}, temperature=0.85, top_p=0.9, max_tokens=520)
     data = json.loads(response["choices"][0]["message"]["content"])
     title = str(data.get("title","")).strip()
-    story = re.sub(r"\\s+", " ", str(data.get("story",""))).strip()
-    words = re.findall(r"[\\w’'-]+", story)
+    story = re.sub(r"\s+", " ", str(data.get("story",""))).strip()
+    words = re.findall(r"[\w’'-]+", story)
     if not title or len(title) > 70 or not 105 <= len(words) <= 150 or len(set(w.lower() for w in words)) < 50:
         raise RuntimeError(f"Story quality gate failed ({len(words)} words); refusing to render or publish.")
     data.update(title=title, story=story, seed=premise, created_utc=datetime.now(timezone.utc).isoformat())
@@ -184,7 +184,7 @@ def main():
     voice=OUT/"narration.wav"; synthesize(data["story"],voice)
     seconds=duration(voice); ambient(OUT/"ambient.wav",seconds)
     render(data["story"],data["title"],voice,OUT/"short.mp4",OUT/"thumbnail.jpg")
-    meta={"title":data["title"],"description":data["description"]+"\\n\\nFictional story. Original procedural visuals and synthetic narration.\\n\\n#Shorts #Horror #Mystery",
+    meta={"title":data["title"],"description":data["description"]+"\n\nFictional story. Original procedural visuals and synthetic narration.\n\n#Shorts #Horror #Mystery",
           "tags":list(dict.fromkeys(data["tags"]+["horror stories","mystery stories","psychological horror","shorts"])),
           "categoryId":"24","defaultLanguage":"en","durationSeconds":round(seconds,2),
           "visuals":"original procedural animation; not third-party gameplay footage",
