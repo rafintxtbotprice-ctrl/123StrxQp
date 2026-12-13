@@ -15,8 +15,8 @@ OUT = ROOT / "output"
 OUT.mkdir(exist_ok=True)
 VOICE_DIR = ROOT / ".cache" / "voice"
 VOICE_DIR.mkdir(parents=True, exist_ok=True)
-MODEL_REPO = "Qwen/Qwen2.5-1.5B-Instruct-GGUF"
-MODEL_FILE = "qwen2.5-1.5b-instruct-q4_k_m.gguf"
+MODEL_REPO = "Qwen/Qwen2.5-7B-Instruct-GGUF"
+MODEL_FILE = "qwen2.5-7b-instruct-q4_k_m.gguf"
 VOICE_REPO = "rhasspy/piper-voices"
 VOICE_MODEL_PATH = "en/en_US/sam/medium/en_US-sam-medium.onnx"
 VOICE_CONFIG_PATH = VOICE_MODEL_PATH + ".json"
@@ -78,58 +78,84 @@ def generate_story() -> dict:
     seed = int(re.sub(r"\D", "", run_id)[-8:] or "0")
     premise = PREMISES[seed % len(PREMISES)]
     model_path = hf_hub_download(repo_id=MODEL_REPO, filename=MODEL_FILE)
-    llm = Llama(model_path=model_path, n_ctx=4096, n_threads=2, verbose=False)
-    base_prompt = f"""Write one original 45-60 second fictional psychological-horror Short inspired by this idea: {premise}
-The story itself MUST be 115-135 words. Count the words before returning.
-First sentence: immediate, specific hook. Include one named character, a clear setting,
-two escalating clues, and a clever twist ending that pays off an earlier detail.
-Use natural spoken English, concrete details, varied sentence lengths, no filler or cliches.
-No dream twist, no unresolved cliffhanger, no gore, no self-harm, no instructions for wrongdoing.
-Return JSON only with exactly these keys: title, story, description, tags.
-"title" must be 3-7 words; "story" is 115-135 words; "description" is one sentence;
-"tags" is an array of 5-8 short strings."""
+    llm = Llama(model_path=model_path, n_ctx=4096, n_threads=4, verbose=False)
+    base_prompt = f"""Create one original psychological-horror/mystery story for a 45-60 second YouTube Short.
+INSPIRATION ONLY (do not simply summarize it): {premise}
+
+Write 115-135 words in 8-11 complete sentences.
+Write an actual scene, NOT a synopsis, outline, trailer description, or explanation.
+Use one named protagonist, a specific place, and one ordinary object that becomes important.
+Open with an immediate hook. Show a clear goal, a strange clue, a believable attempt to explain it,
+then a second clue that makes the first clue mean something different. Finish with one precise,
+logical reveal that answers the central mystery and pays off the earlier object/clue.
+Include at least one short line of natural dialogue in quotation marks.
+Use concrete actions, sensory details, and natural spoken English. Keep the cause-and-effect clear.
+The final sentence must land as a satisfying reveal, not a question or a vague threat.
+Avoid generic monsters, dream twists, fake news framing, gore, explicit violence, self-harm,
+sexual content, crime instructions, and any claim that the fiction is a real event.
+NEVER use phrases like "the twist is", "they eventually realize", "something feels off",
+"powerful presence", "unsettling shadows emerge", or vague summary language.
+Return valid JSON with exactly these keys: title, story, description, tags.
+Title: 3-7 memorable words. Story: 115-135 words of finished prose.
+Description: one sentence. Tags: array of 5-8 short strings."""
     errors = []
     for attempt in range(2):
         prompt = base_prompt if attempt == 0 else (
-            base_prompt + "\nIMPORTANT: Your previous attempt was too short. Do not summarize. "
-            "Write a complete 8-10 sentence story of about 125 words. Every sentence must advance the plot."
+            base_prompt + "\nREVISION REQUIRED: The previous output failed the story-quality check. "
+            "Rewrite the entire story as a coherent scene with quoted dialogue, 8-11 sentences, "
+            "a clear physical clue, a believable false explanation, and a specific reveal. "
+            "Do not pad the story with vague atmosphere."
         )
         response = llm.create_chat_completion(
             messages=[
-                {"role":"system","content":SYSTEM},
+                {"role":"system","content":SYSTEM + "\nYou are a disciplined short-fiction writer. Prioritize plot logic and originality over dramatic-sounding wording."},
                 {"role":"user","content":prompt}
             ],
             response_format={"type":"json_object"},
-            temperature=0.85 if attempt == 0 else 0.95,
-            top_p=0.9,
-            max_tokens=950,
-            repeat_penalty=1.12
+            temperature=0.82 if attempt == 0 else 0.92,
+            top_p=0.92,
+            max_tokens=900,
+            repeat_penalty=1.14
         )
         try:
             data = json.loads(response["choices"][0]["message"]["content"])
             title = str(data.get("title","")).strip()
             story = re.sub(r"\s+", " ", str(data.get("story",""))).strip()
             words = re.findall(r"[\w’'-]+", story)
-            if title and len(title) <= 70 and 105 <= len(words) <= 150 and len(set(w.lower() for w in words)) >= 50:
+            sentences = [s for s in re.split(r"(?<=[.!?])\s+", story) if s.strip()]
+            dialogue = re.findall(r"“[^”]{3,}”|\"[^\"]{3,}\"", story)
+            banned = [
+                "the twist is", "they eventually realize", "eventually, they realize",
+                "something feels off", "something off about", "powerful presence",
+                "unsettling shadows emerge", "their captor", "the person observing themselves",
+                "more ominous shadows", "strange noises echo"
+            ]
+            bad_style = any(phrase in story.lower() for phrase in banned)
+            valid = (
+                title and len(title) <= 70 and 110 <= len(words) <= 145
+                and 8 <= len(sentences) <= 13 and len(dialogue) >= 1
+                and len(set(w.lower() for w in words)) >= 60 and not bad_style
+            )
+            if valid:
                 data.update(title=title, story=story, seed=premise, created_utc=datetime.now(timezone.utc).isoformat())
                 data["description"] = str(data.get("description","A fictional psychological horror mystery.")).strip()
                 data["tags"] = [str(x).strip()[:30] for x in data.get("tags",[]) if str(x).strip()][:8]
-                print(f"Story model passed quality gate on attempt {attempt+1} ({len(words)} words).", flush=True)
+                print(f"Story model passed quality gate on attempt {attempt+1} ({len(words)} words, {len(sentences)} sentences, dialogue present).", flush=True)
                 return data
-            errors.append(f"attempt {attempt+1}: {len(words)} words")
+            errors.append(f"attempt {attempt+1}: {len(words)} words, {len(sentences)} sentences, {len(dialogue)} dialogue lines, banned_style={bad_style}")
         except (KeyError, TypeError, json.JSONDecodeError) as exc:
             errors.append(f"attempt {attempt+1}: invalid JSON ({type(exc).__name__})")
     fallback = FALLBACK_STORIES[seed % len(FALLBACK_STORIES)].copy()
     fallback.update(
         description="A fictional psychological horror mystery with an unexpected final reveal.",
         tags=["horror stories","mystery stories","psychological horror","short fiction","shorts"],
-        seed="Original fallback story; selected because the local model failed its length/format check.",
+        seed="Original fallback story; selected because the local model failed its length/format/quality check.",
         created_utc=datetime.now(timezone.utc).isoformat()
     )
     words = re.findall(r"[\w’'-]+", fallback["story"])
     if not 105 <= len(words) <= 150:
         raise RuntimeError(f"Fallback story failed quality gate ({len(words)} words).")
-    print(f"Model output failed twice ({'; '.join(errors)}); using vetted original fallback story.", flush=True)
+    print(f"Model output failed twice ({'; '.join(errors)}); using original fallback story.", flush=True)
     return fallback
 
 def voice_files() -> Path:
