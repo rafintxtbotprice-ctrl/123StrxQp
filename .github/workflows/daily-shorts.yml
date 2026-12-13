@@ -29,7 +29,6 @@ jobs:
     env:
       YOUTUBE_OAUTH_JSON: ${{ secrets.YOUTUBE_OAUTH_JSON }}
       SHOULD_PUBLISH: ${{ (github.event_name == 'schedule' && vars.AUTO_PUBLISH == 'true') || (github.event_name == 'workflow_dispatch' && inputs.publish == true) }}
-      HF_HOME: ${{ runner.temp }}/hf-cache
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -40,7 +39,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: |
-            ${{ runner.temp }}/hf-cache
+            ~/.cache/huggingface
             .cache/voice
           key: models-v2-${{ runner.os }}
       - name: Install system tools
