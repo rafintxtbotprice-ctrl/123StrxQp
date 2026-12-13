@@ -1,0 +1,68 @@
+name: Build and publish one Short
+
+on:
+  schedule:
+    # Asia/Dhaka approximate publishing windows; GitHub schedule can be delayed.
+    - cron: "13 1 * * *"
+    - cron: "17 9 * * *"
+    - cron: "23 17 * * *"
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish this build publicly"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: 123strxqp-shorts
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: ${{ github.event_name == 'workflow_dispatch' || vars.AUTO_PUBLISH == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      YOUTUBE_OAUTH_JSON: ${{ secrets.YOUTUBE_OAUTH_JSON }}
+      SHOULD_PUBLISH: ${{ (github.event_name == 'schedule' && vars.AUTO_PUBLISH == 'true') || (github.event_name == 'workflow_dispatch' && inputs.publish == true) }}
+      HF_HOME: ${{ runner.temp }}/hf-cache
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/hf-cache
+            .cache/voice
+          key: models-v2-${{ runner.os }}
+      - name: Install system tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg build-essential cmake libopenblas-dev fonts-dejavu-core
+      - name: Install Python dependencies
+        env:
+          CMAKE_ARGS: "-DGGML_BLAS=ON -DGGML_BLAS_VENDOR=OpenBLAS -DGGML_NATIVE=OFF"
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+      - name: Render Short
+        run: python scripts/build_short.py
+      - name: Upload to YouTube
+        if: ${{ env.SHOULD_PUBLISH == 'true' }}
+        run: python scripts/publish_youtube.py
+      - name: Store generated files for review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: 123strxqp-short-${{ github.run_number }}
+          path: output/
+          if-no-files-found: warn
+          retention-days: 5
