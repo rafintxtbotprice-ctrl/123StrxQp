@@ -224,33 +224,108 @@ def render(story:str,title:str,voice:Path,video:Path,thumbnail:Path) -> None:
     try:
         for i in range(frames):
             sec=i/fps
+            horizon=int(h*.40)
             y=np.linspace(0,1,h,dtype=np.float32)[:,None,None]
-            top=np.array([4,5,12],dtype=np.float32)[None,None,:]
-            bottom=np.array([14,8,28],dtype=np.float32)[None,None,:]
+            top=np.array([4,6,16],dtype=np.float32)[None,None,:]
+            bottom=np.array([12,10,27],dtype=np.float32)[None,None,:]
             arr=np.clip((top*(1-y)+bottom*y).repeat(w,axis=1),0,255).astype(np.uint8)
             im=Image.fromarray(arr,"RGB").convert("RGBA")
-            glow=Image.new("RGBA",(w,h),(0,0,0,0)); gd=ImageDraw.Draw(glow)
-            gd.ellipse((w*.23,h*.18,w*.77,h*.69),fill=(80,30,150,int(18+12*(.5+.5*math.sin(sec*.8)))))
-            im=Image.alpha_composite(im,glow.filter(ImageFilter.GaussianBlur(95)))
-            d=ImageDraw.Draw(im,"RGBA"); vx,vy=w/2,h*.49
-            d.line((vx,vy,0,h*.92),fill=(105,68,180,95),width=3)
-            d.line((vx,vy,w,h*.92),fill=(105,68,180,95),width=3)
-            for k in range(18):
-                p=(k/18+sec*.18)%1; yy=vy+p*p*h*.44; half=(yy-vy)*1.2
-                d.line((vx-half,yy,vx+half,yy),fill=(112,70,190,int(18+p*68)),width=2)
-            scale=.82+.04*math.sin(sec*.9); rw,rh=150*scale,290*scale
-            d.rounded_rectangle((vx-rw/2,vy-rh*.66,vx+rw/2,vy+rh*.34),radius=22,outline=(132,75,205,140),width=4)
+            d=ImageDraw.Draw(im,"RGBA")
+            vx=w*.5+math.sin(sec*.19)*7
+            # Low-poly first-person horror-game corridor: ceiling, walls and tiled floor.
+            d.polygon([(0,0),(w,0),(w*.72,horizon),(w*.28,horizon)],fill=(13,14,31,255))
+            d.polygon([(0,0),(w*.28,horizon),(w*.28,h*.67),(0,h*.88)],fill=(18,18,39,255))
+            d.polygon([(w,0),(w*.72,horizon),(w*.72,h*.67),(w,h*.88)],fill=(16,15,36,255))
+            d.polygon([(0,h*.88),(w*.28,h*.67),(w*.72,h*.67),(w,h*.88),(w,h),(0,h)],fill=(7,8,19,255))
+            # Deep perspective edge lighting.
+            d.line((0,0,w*.28,horizon),fill=(101,67,165,150),width=4)
+            d.line((w,0,w*.72,horizon),fill=(101,67,165,150),width=4)
+            d.line((0,h*.88,w*.28,h*.67),fill=(105,67,174,130),width=4)
+            d.line((w,h*.88,w*.72,h*.67),fill=(105,67,174,130),width=4)
+            # Wall panels and recessed doors.
+            for side in (-1,1):
+                for k in range(3):
+                    p=(k+1)/4
+                    yy=horizon+(p*p)*h*.34
+                    half=24+p*140
+                    xx=vx+side*(half+30)
+                    ww=38+p*66
+                    hh=90+p*120
+                    if side<0: x0=xx-ww
+                    else: x0=xx
+                    d.rounded_rectangle((x0,yy-hh/2,x0+ww,yy+hh/2),radius=5+p*5,fill=(10,12,28,255),outline=(72,55,125,185),width=2)
+                    d.rectangle((x0+5,yy-hh/2+7,x0+ww-5,yy+hh/2-7),outline=(40,44,76,170),width=2)
+                    d.ellipse((x0+ww-12 if side<0 else x0+5,yy-4,x0+ww-5 if side<0 else x0+12,yy+4),fill=(191,112,227,220))
+            # Floor tiles taper toward the vanishing point.
+            for k in range(1,16):
+                p=(k/16)**1.75
+                yy=horizon+p*(h-horizon)
+                half= (yy-horizon)*.95
+                alpha=int(20+p*65)
+                d.line((vx-half,yy,vx+half,yy),fill=(105,76,158,alpha),width=1+int(p*2))
+            for side in (-1,1):
+                for q in (.25,.5,.75,1.0):
+                    d.line((vx,horizon, vx+side*w*q*.5,h),fill=(75,61,119,70),width=2)
+            # Ceiling fluorescent panels flicker and cast cold light.
+            flicker=.65+.35*math.sin(sec*3.1)
+            for k in range(4):
+                p=(k+1)/5
+                yy=45+(horizon-80)*(p*p)
+                ww=36+p*110
+                hh=10+p*22
+                glow=Image.new("RGBA",(w,h),(0,0,0,0))
+                gd=ImageDraw.Draw(glow)
+                gd.ellipse((vx-ww*1.3,yy-hh*5,vx+ww*1.3,yy+hh*6),fill=(90,82,180,int(12+18*flicker)))
+                im=Image.alpha_composite(im,glow.filter(ImageFilter.GaussianBlur(32)))
+                d=ImageDraw.Draw(im,"RGBA")
+                d.rounded_rectangle((vx-ww/2,yy-hh/2,vx+ww/2,yy+hh/2),radius=5,fill=(146,145,195,int(105+65*flicker)),outline=(204,190,255,190),width=2)
+            # Far security door with a pulsing red access light.
+            door=(vx-58,horizon-8,vx+58,horizon+178)
+            d.rounded_rectangle(door,radius=8,fill=(7,9,20,255),outline=(126,77,190,220),width=4)
+            d.rectangle((vx-43,horizon+9,vx+43,horizon+162),outline=(55,62,98,220),width=3)
+            d.ellipse((vx+34,horizon+84,vx+42,horizon+92),fill=(235,45,80,int(130+100*(.5+.5*math.sin(sec*5)))))
+            # A blocky, game-like silhouette appears at the end of the hall.
+            figure_y=horizon+103+math.sin(sec*.55)*3
+            scale=.55+.07*(.5+.5*math.sin(sec*.32))
+            fw=27*scale; fh=34*scale
+            d.rectangle((vx-fw/2,figure_y-fh*2.4,vx+fw/2,figure_y-fh*1.4),fill=(3,4,12,255),outline=(145,87,210,190),width=2)
+            d.rectangle((vx-fw*.62,figure_y-fh*1.35,vx+fw*.62,figure_y+fh*.25),fill=(4,5,14,255),outline=(92,59,145,180),width=2)
+            d.line((vx-fw*.35,figure_y+fh*.15,vx-fw*.6,figure_y+fh*1.55),fill=(3,4,12,255),width=max(4,int(7*scale)))
+            d.line((vx+fw*.35,figure_y+fh*.15,vx+fw*.6,figure_y+fh*1.55),fill=(3,4,12,255),width=max(4,int(7*scale)))
+            d.line((vx-fw*.35,figure_y+fh*1.5,vx-fw*.45,figure_y+fh*2.5),fill=(3,4,12,255),width=max(4,int(7*scale)))
+            d.line((vx+fw*.35,figure_y+fh*1.5,vx+fw*.45,figure_y+fh*2.5),fill=(3,4,12,255),width=max(4,int(7*scale)))
+            d.ellipse((vx-fw*.23,figure_y-fh*2.05,vx-fw*.08,figure_y-fh*1.9),fill=(255,58,108,230))
+            d.ellipse((vx+fw*.08,figure_y-fh*2.05,vx+fw*.23,figure_y-fh*1.9),fill=(255,58,108,230))
+            # Moving flashlight cone suggests a playable first-person perspective.
+            beam_x=w*.5+math.sin(sec*.43)*w*.055
+            beam=Image.new("RGBA",(w,h),(0,0,0,0))
+            bd=ImageDraw.Draw(beam)
+            bd.polygon([(beam_x-35,h),(vx-90,horizon+40),(vx+90,horizon+40),(beam_x+35,h)],fill=(133,105,213,20))
+            im=Image.alpha_composite(im,beam)
+            d=ImageDraw.Draw(im,"RGBA")
+            # Subtle particles, vignette and CCTV/game HUD.
             for px,py,speed in particles:
-                yy=(py-sec*speed*24)%h; xx=(px+math.sin(sec*.7+py)*10)%w
-                d.ellipse((xx,yy,xx+3,yy+3),fill=(170,150,220,100))
-            d.text((w/2,65),"ORIGINAL DARK FICTION",font=small,fill=(180,160,210,190),anchor="ma")
+                yy=(py-sec*speed*22)%h
+                xx=(px+math.sin(sec*.7+py)*12)%w
+                d.ellipse((xx,yy,xx+2,yy+2),fill=(183,157,230,100))
+            d.rectangle((20,20,w-20,h-20),outline=(110,91,161,75),width=2)
+            d.text((42,44),"EAST WING  //  NIGHT SHIFT",font=small,fill=(191,179,222,220))
+            d.ellipse((w-94,42,w-80,56),fill=(255,49,84,230))
+            d.text((w-70,49),"REC",font=small,fill=(241,199,216,240),anchor="lm")
+            # Reticle and subtle camera scan line.
+            cx,cy=w*.5,h*.58
+            d.line((cx-10,cy,cx+10,cy),fill=(190,167,234,95),width=1)
+            d.line((cx,cy-10,cx,cy+10),fill=(190,167,234,95),width=1)
+            scan_y=int((sec*64)%h)
+            d.line((0,scan_y,w,scan_y),fill=(140,108,193,25),width=2)
+            d.text((w/2,82),"ORIGINAL HORROR GAME-STYLE ANIMATION",font=small,fill=(177,162,213,210),anchor="ma")
             for j,line in enumerate(wrap(title.upper(),22)[:2]):
-                d.text((w/2,125+j*52),line,font=title_font,fill=(246,241,255,255),anchor="ma",stroke_width=2,stroke_fill=(15,10,24,230))
+                d.text((w/2,125+j*52),line,font=title_font,fill=(248,243,255,255),anchor="ma",stroke_width=2,stroke_fill=(9,7,20,245))
             caption=next((g for a,b,g in spans if a<=sec<b),groups[-1])
             for j,line in enumerate(wrap(caption,26)[:2]):
                 d.text((w/2,int(h*.76)+j*56),line,font=cap_font,fill="white",anchor="mm",stroke_width=5,stroke_fill="black")
-            d.rounded_rectangle((54,h-72,w-54,h-61),radius=6,fill=(80,75,105,90))
-            d.rounded_rectangle((54,h-72,54+(w-108)*min(1,sec/max(seconds,.1)),h-61),radius=6,fill=(177,110,235,220))
+            d.rounded_rectangle((54,h-72,w-54,h-61),radius=6,fill=(80,75,105,100))
+            d.rounded_rectangle((54,h-72,54+(w-108)*min(1,sec/max(seconds,.1)),h-61),radius=6,fill=(177,110,235,230))
             frame=im.convert("RGB")
             if i==0: frame.save(thumbnail,quality=92)
             proc.stdin.write(frame.tobytes())
