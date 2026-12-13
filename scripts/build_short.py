@@ -16,7 +16,7 @@ OUT.mkdir(exist_ok=True)
 VOICE_DIR = ROOT / ".cache" / "voice"
 VOICE_DIR.mkdir(parents=True, exist_ok=True)
 MODEL_REPO = "Qwen/Qwen2.5-7B-Instruct-GGUF"
-MODEL_FILE = "qwen2.5-7b-instruct-q4_k_m.gguf"
+MODEL_FILE = "qwen2.5-7b-instruct-q3_k_m.gguf"
 VOICE_REPO = "rhasspy/piper-voices"
 VOICE_MODEL_PATH = "en/en_US/sam/medium/en_US-sam-medium.onnx"
 VOICE_CONFIG_PATH = VOICE_MODEL_PATH + ".json"
