@@ -1,0 +1,8 @@
+llama-cpp-python>=0.3.16
+huggingface-hub>=0.34.0
+piper-tts>=1.9.0
+numpy>=2.0.0
+Pillow>=11.0.0
+google-api-python-client>=2.150.0
+google-auth>=2.35.0
+google-auth-httplib2>=0.2.0
